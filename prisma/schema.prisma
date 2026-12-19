@@ -1,0 +1,561 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TenantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum Language {
+  AR
+  EN
+}
+
+enum MembershipRole {
+  OWNER
+  MANAGER
+  CASHIER
+  KITCHEN
+  ACCOUNTANT
+}
+
+enum BillingPeriod {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum OrderSource {
+  WEB
+  POS
+}
+
+enum OrderType {
+  DELIVERY
+  PICKUP
+  DINE_IN
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  PARTIALLY_PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  WALLET
+  ONLINE
+}
+
+enum PaymentRecordStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementType {
+  OPENING
+  IN
+  OUT
+  SALE
+  REFUND
+}
+
+enum DiscountType {
+  FIXED
+  PERCENT
+}
+
+model Tenant {
+  id              String       @id @default(uuid())
+  name            String
+  slug            String       @unique
+  logo            String?
+  description     String?
+  phone           String?
+  email           String?
+  address         String?
+  currency        String       @default("EGP")
+  timezone        String       @default("Africa/Cairo")
+  defaultLanguage Language     @default(AR)
+  taxRate         Decimal      @default(0) @db.Decimal(5, 2)
+  deliveryFee     Decimal      @default(0) @db.Decimal(12, 2)
+  status          TenantStatus @default(PENDING)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  memberships       Membership[]
+  subscriptions     Subscription[]
+  categories        Category[]
+  products          Product[]
+  modifierGroups    ModifierGroup[]
+  modifiers         Modifier[]
+  customers         Customer[]
+  orders            Order[]
+  payments          Payment[]
+  cashSessions      CashSession[]
+  cashMovements     CashMovement[]
+  expenseCategories ExpenseCategory[]
+  expenses          Expense[]
+  employees         Employee[]
+  auditLogs         AuditLog[]
+  coupons           Coupon[]
+  idempotencyKeys   IdempotencyKey[]
+
+  @@index([status])
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  isSuperAdmin Boolean  @default(false)
+  locale       Language @default(AR)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships          Membership[]
+  createdOrders        Order[]              @relation("OrderCreatedBy")
+  statusChanges        OrderStatusHistory[]
+  openedSessions       CashSession[]        @relation("CashSessionOpenedBy")
+  closedSessions       CashSession[]        @relation("CashSessionClosedBy")
+  expenses             Expense[]
+  auditLogs            AuditLog[]
+  passwordResetTokens  PasswordResetToken[]
+}
+
+model Membership {
+  id        String          @id @default(uuid())
+  tenantId  String
+  userId    String
+  role      MembershipRole
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@index([tenantId, role])
+}
+
+model Plan {
+  id           String   @id @default(uuid())
+  name         String
+  monthlyPrice Decimal  @db.Decimal(12, 2)
+  yearlyPrice  Decimal  @db.Decimal(12, 2)
+  features     Json
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id            String             @id @default(uuid())
+  tenantId      String
+  planId        String
+  status        SubscriptionStatus @default(TRIALING)
+  startsAt      DateTime
+  expiresAt     DateTime
+  billingPeriod BillingPeriod      @default(MONTHLY)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   Plan   @relation(fields: [planId], references: [id])
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  nameAr      String?
+  description String?
+  image       String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@index([tenantId, sortOrder])
+  @@index([tenantId, isActive])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String
+  categoryId  String
+  name        String
+  nameAr      String?
+  description String?
+  image       String?
+  price       Decimal  @db.Decimal(12, 2)
+  costPrice   Decimal  @default(0) @db.Decimal(12, 2)
+  isAvailable Boolean  @default(true)
+  isFeatured  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant              Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category            Category               @relation(fields: [categoryId], references: [id])
+  modifierGroups      ProductModifierGroup[]
+  orderItems          OrderItem[]
+
+  @@index([tenantId, categoryId])
+  @@index([tenantId, isAvailable])
+  @@index([tenantId, isFeatured])
+}
+
+model ModifierGroup {
+  id            String  @id @default(uuid())
+  tenantId      String
+  name          String
+  nameAr        String?
+  isRequired    Boolean @default(false)
+  minSelections Int     @default(0)
+  maxSelections Int     @default(1)
+
+  tenant   Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  modifiers Modifier[]
+  products ProductModifierGroup[]
+
+  @@index([tenantId])
+}
+
+model Modifier {
+  id          String  @id @default(uuid())
+  tenantId    String
+  groupId     String
+  name        String
+  nameAr      String?
+  price       Decimal @default(0) @db.Decimal(12, 2)
+  isAvailable Boolean @default(true)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  group  ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, groupId])
+}
+
+model ProductModifierGroup {
+  productId String
+  groupId   String
+
+  product Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  group   ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([productId, groupId])
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  phone     String
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@unique([tenantId, phone])
+  @@index([tenantId, name])
+}
+
+model Coupon {
+  id             String       @id @default(uuid())
+  tenantId       String
+  code           String
+  discountType   DiscountType
+  discountValue  Decimal      @db.Decimal(12, 2)
+  minOrderAmount Decimal      @default(0) @db.Decimal(12, 2)
+  isActive       Boolean      @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@unique([tenantId, code])
+}
+
+model Order {
+  id                     String        @id @default(uuid())
+  tenantId               String
+  customerId             String?
+  createdById            String?
+  couponId               String?
+  orderNumber            String
+  source                 OrderSource
+  orderType              OrderType
+  status                 OrderStatus   @default(PENDING)
+  paymentStatus          PaymentStatus @default(PENDING)
+  subtotal               Decimal       @db.Decimal(12, 2)
+  discount               Decimal       @default(0) @db.Decimal(12, 2)
+  tax                    Decimal       @default(0) @db.Decimal(12, 2)
+  deliveryFee            Decimal       @default(0) @db.Decimal(12, 2)
+  total                  Decimal       @db.Decimal(12, 2)
+  notes                  String?
+  cancelReason           String?
+  customerNameSnapshot   String?
+  customerPhoneSnapshot  String?
+  deliveryAddress        String?
+  tableNumber            String?
+  trackingTokenHash      String        @unique
+  idempotencyKey         String?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  completedAt            DateTime?
+  cancelledAt            DateTime?
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer   Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  createdBy  User?                @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  coupon     Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items      OrderItem[]
+  payments   Payment[]
+  history    OrderStatusHistory[]
+
+  @@unique([tenantId, orderNumber])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status])
+  @@index([tenantId, source])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, paymentStatus])
+}
+
+model OrderItem {
+  id                  String  @id @default(uuid())
+  orderId             String
+  productId           String?
+  productNameSnapshot String
+  quantity            Int
+  unitPrice           Decimal @db.Decimal(12, 2)
+  unitCostSnapshot    Decimal @db.Decimal(12, 2)
+  total               Decimal @db.Decimal(12, 2)
+
+  order     Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
+  modifiers OrderItemModifier[]
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderItemModifier {
+  id                   String  @id @default(uuid())
+  orderItemId          String
+  modifierNameSnapshot String
+  price                Decimal @db.Decimal(12, 2)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+}
+
+model OrderStatusHistory {
+  id             String       @id @default(uuid())
+  orderId        String
+  previousStatus OrderStatus?
+  newStatus      OrderStatus
+  changedById    String?
+  createdAt      DateTime     @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+model Payment {
+  id                   String               @id @default(uuid())
+  tenantId             String
+  orderId              String
+  amount               Decimal              @db.Decimal(12, 2)
+  method               PaymentMethod
+  status               PaymentRecordStatus  @default(COMPLETED)
+  transactionReference String?
+  idempotencyKey       String?
+  createdAt            DateTime             @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, createdAt])
+  @@index([orderId])
+}
+
+model CashSession {
+  id                     String            @id @default(uuid())
+  tenantId               String
+  openedById             String
+  closedById             String?
+  openingBalance         Decimal           @db.Decimal(12, 2)
+  expectedClosingBalance Decimal?          @db.Decimal(12, 2)
+  actualClosingBalance   Decimal?          @db.Decimal(12, 2)
+  difference             Decimal?          @db.Decimal(12, 2)
+  status                 CashSessionStatus @default(OPEN)
+  openedAt               DateTime          @default(now())
+  closedAt               DateTime?
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  openedBy  User           @relation("CashSessionOpenedBy", fields: [openedById], references: [id])
+  closedBy  User?          @relation("CashSessionClosedBy", fields: [closedById], references: [id])
+  movements CashMovement[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, openedAt])
+}
+
+model CashMovement {
+  id            String           @id @default(uuid())
+  tenantId      String
+  cashSessionId String
+  type          CashMovementType
+  amount        Decimal          @db.Decimal(12, 2)
+  description   String?
+  createdAt     DateTime         @default(now())
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cashSession CashSession @relation(fields: [cashSessionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, cashSessionId])
+}
+
+model ExpenseCategory {
+  id       String @id @default(uuid())
+  tenantId String
+  name     String
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([tenantId, name])
+}
+
+model Expense {
+  id           String   @id @default(uuid())
+  tenantId     String
+  categoryId   String
+  amount       Decimal  @db.Decimal(12, 2)
+  description  String?
+  expenseDate  DateTime @db.Date
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category  ExpenseCategory @relation(fields: [categoryId], references: [id])
+  createdBy User            @relation(fields: [createdById], references: [id])
+
+  @@index([tenantId, expenseDate])
+}
+
+model Employee {
+  id         String    @id @default(uuid())
+  tenantId   String
+  name       String
+  phone      String?
+  email      String?
+  jobTitle   String
+  baseSalary Decimal   @default(0) @db.Decimal(12, 2)
+  isActive   Boolean   @default(true)
+  hireDate   DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model IdempotencyKey {
+  id         String   @id @default(uuid())
+  tenantId   String
+  key        String
+  requestHash String
+  response   Json
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+}

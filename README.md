@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FalconiX Restaurant OS
 
-## Getting Started
+FalconiX Restaurant OS is a multi-tenant restaurant and cafe SaaS platform with customer
+ordering, POS, kitchen display, order management, menu management, expenses, reports,
+role-based permissions, and a FalconiX super-admin foundation.
 
-First, run the development server:
+## Technology
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Next.js 16, React 19, and TypeScript
+- Tailwind CSS and shadcn/Radix UI components
+- Prisma 6 and PostgreSQL/Supabase
+- Supabase Storage and Realtime integrations
+- Zod, React Hook Form, Decimal.js, ExcelJS, Recharts
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install Node.js 22+.
+2. Create a Supabase PostgreSQL project.
+3. Copy `.env.example` to `.env.local` and replace every placeholder.
+4. Set `DATABASE_URL`, `DIRECT_URL`, and `AUTH_SECRET`. Configure
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
+   `SUPABASE_SERVICE_ROLE_KEY` for Supabase-backed features. Set `DEMO_PASSWORD`
+   before running the development seed. Keep the service-role key server-side;
+   never expose it as a `NEXT_PUBLIC_` variable.
+5. Run `npm install`.
+6. Run `npm run db:generate`.
+7. Run `npm run db:migrate`.
+8. Run `npm run db:seed`.
+9. Run `npm run dev`.
+10. Open `http://localhost:3000`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Development seed
 
-## Learn More
+The seed creates demo accounts such as `owner@falconix.demo`. Set a unique
+`DEMO_PASSWORD` in `.env.local` before running it. Do not use demo accounts or
+the development password in production.
 
-To learn more about Next.js, take a look at the following resources:
+## Database commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Create migration: `npm run db:migrate`
+- Apply migrations: `npm run db:deploy`
+- Seed development data: `npm run db:seed`
+- Generate Prisma client: `npm run db:generate`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Vercel deployment
 
-## Deploy on Vercel
+Set `DATABASE_URL`, `DIRECT_URL`, and `AUTH_SECRET` in Vercel. Add
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
+`SUPABASE_SERVICE_ROLE_KEY` when using Supabase-backed features. Set
+`NEXT_PUBLIC_APP_URL` to the deployed app's URL. Generate a unique `AUTH_SECRET`
+(at least 16 characters); never reuse a sample value. Use the Supabase pooled
+`DATABASE_URL` with `pgbouncer=true&connection_limit=1`; use `DIRECT_URL` for
+migrations. Review and apply migrations deliberately with `npm run db:deploy`
+before deployment; do not run migrations or seeds automatically during build.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Known MVP limitations
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Live Supabase Auth Storage and Realtime require external credentials.
+- Cash is implemented; card, wallet, and online integrations are prepared but not simulated as real payments.
+- PDF export and automated inventory accounting remain future work.
+- Report exports require a configured database and authorized server sessions.
